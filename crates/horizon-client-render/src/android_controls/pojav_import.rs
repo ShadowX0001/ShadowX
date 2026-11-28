@@ -21,12 +21,25 @@ fn number(value: &Value) -> Option<f32> {
 
 fn normalized(value: &Value, extent: f32) -> Option<f32> {
     let n = number(value)?;
-    if n < 0.0 { return None; }
-    Some(if n > 1.0 && extent > 0.0 { n / extent } else { n }.clamp(0.0, 1.0))
+    if n < 0.0 {
+        return None;
+    }
+    Some(
+        if n > 1.0 && extent > 0.0 {
+            n / extent
+        } else {
+            n
+        }
+        .clamp(0.0, 1.0),
+    )
 }
 
 fn control_for_name(name: &str) -> Option<Control> {
-    let key: String = name.to_ascii_lowercase().chars().filter(|c| !matches!(c, ' ' | '-' | '_')).collect();
+    let key: String = name
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '-' | '_'))
+        .collect();
     match key.as_str() {
         "move" | "joystick" | "movement" | "leftjoystick" => Some(Control::Move),
         "jump" | "flyup" => Some(Control::Jump),
@@ -50,9 +63,11 @@ fn control_for_name(name: &str) -> Option<Control> {
 /// dimensions used when the layout was authored; normalized positions work
 /// regardless of viewport. The source file is never modified.
 pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport, String> {
-    let root: Value = serde_json::from_str(input)
-        .map_err(|e| format!("Invalid control-layout JSON: {e}"))?;
-    let list = root.get("mControlDataList").and_then(Value::as_array)
+    let root: Value =
+        serde_json::from_str(input).map_err(|e| format!("Invalid control-layout JSON: {e}"))?;
+    let list = root
+        .get("mControlDataList")
+        .and_then(Value::as_array)
         .ok_or_else(|| "Missing Pojav mControlDataList array".to_owned())?;
     let mut settings = Settings::default();
     let mut imported_controls = 0;
@@ -65,28 +80,44 @@ pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport
         let name = item.get("name").and_then(Value::as_str).unwrap_or("");
         let Some(control) = control_for_name(name) else {
             skipped_controls += 1;
-            warnings.push(format!("Control #{index} ('{name}') is custom or unsupported and was skipped."));
+            warnings.push(format!(
+                "Control #{index} ('{name}') is custom or unsupported and was skipped."
+            ));
             continue;
         };
         let x = item.get("dynamicX").and_then(|v| normalized(v, width));
         let y = item.get("dynamicY").and_then(|v| normalized(v, height));
         let (Some(x), Some(y)) = (x, y) else {
             skipped_controls += 1;
-            warnings.push(format!("Control '{name}' has a non-numeric/dynamic position and was skipped."));
+            warnings.push(format!(
+                "Control '{name}' has a non-numeric/dynamic position and was skipped."
+            ));
             continue;
         };
         let w = item.get("width").and_then(number).unwrap_or(64.0);
         let h = item.get("height").and_then(number).unwrap_or(w);
         let size = ((w / width).max(h / height)).clamp(0.035, 0.60);
-        let opacity = item.get("opacity").and_then(number).unwrap_or(0.65).clamp(0.0, 1.0);
+        let opacity = item
+            .get("opacity")
+            .and_then(number)
+            .unwrap_or(0.65)
+            .clamp(0.0, 1.0);
         let mut placement = Placement::new(x, y, size);
         placement.opacity = opacity;
-        placement.toggleable = item.get("isToggle").and_then(Value::as_bool).unwrap_or(false);
-        placement.swipeable = item.get("isSwipeable").and_then(Value::as_bool).unwrap_or(false);
-        placement.passthrough = item.get("passThruEnabled").and_then(Value::as_bool).unwrap_or(false);
-        let layouts = &mut settings.layouts;
+        placement.toggleable = item
+            .get("isToggle")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        placement.swipeable = item
+            .get("isSwipeable")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        placement.passthrough = item
+            .get("passThruEnabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         for mode in Mode::ALL {
-            layouts[mode.index()][control as usize] = placement;
+            settings.layouts[mode.index()][control as usize] = placement;
         }
         imported_controls += 1;
     }
@@ -94,7 +125,12 @@ pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport
         return Err("No supported standard controls were found in this Pojav layout.".into());
     }
     settings.sanitize();
-    Ok(ImportReport { settings, imported_controls, skipped_controls, warnings })
+    Ok(ImportReport {
+        settings,
+        imported_controls,
+        skipped_controls,
+        warnings,
+    })
 }
 
 #[cfg(test)]
