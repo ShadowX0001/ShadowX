@@ -816,4 +816,33 @@ mod tests {
         assert!(!inbox_dir.join("pack.zip").exists());
         assert!(places.game.join("resourcepacks/pack.zip").is_file());
     }
+
+    #[test]
+    fn pojav_json_import_becomes_a_saved_touch_preset() {
+        let dir = scratch("pojav-touch");
+        let places = Places {
+            game: dir.join("game"),
+            resources: dir.join("resources"),
+        };
+        let layout = dir.join("controls.json");
+        fs::write(
+            &layout,
+            r#"{
+                "version": 4,
+                "mControlDataList": [
+                    {"name":"Debug","keycodes":[292,0,0,0],"dynamicX":"${margin}","dynamicY":"${margin}","width":80,"height":30},
+                    {"name":"Jump","keycodes":[32,0,0,0],"dynamicX":"${right} - ${margin}","dynamicY":"${bottom} - ${margin}","width":50,"height":50}
+                ],
+                "mDrawerDataList": []
+            }"#,
+        )
+        .unwrap();
+
+        assert_eq!(classify(&layout).0, Kind::TouchLayout);
+        let done = install(&layout, "controls.json", &places).unwrap();
+        assert_eq!(done.kind, Kind::TouchLayout);
+        assert!(done.message.contains("2 controls converted"));
+        assert!(done.path.as_ref().is_some_and(|path| path.is_file()));
+        assert!(places.game.join("horizon-touch.json").is_file());
+    }
 }
