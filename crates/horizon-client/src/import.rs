@@ -279,10 +279,23 @@ pub fn install(path: &Path, name: &str, places: &Places) -> Result<Installed, St
             let mut settings = report.settings;
             settings.preset_name = title.clone();
             settings.preset_description = "Imported from PojavLauncher / Mojo".to_owned();
-            settings.preset_id =
+            let base_id =
                 horizon_client_render::android_controls::Settings::sanitize_profile_name(&title);
+            let base_id = if base_id == "default" {
+                "imported-layout".to_owned()
+            } else {
+                base_id
+            };
+            let preset_dir = places.game.join(settings.control_style.storage_subdir());
+            let mut profile_id = base_id.clone();
+            let mut suffix = 2;
+            while preset_dir.join(format!("{profile_id}.json")).exists() {
+                profile_id = format!("{base_id}-{suffix}");
+                suffix += 1;
+            }
+            settings.preset_id = profile_id.clone();
             let saved = settings
-                .save_profile(&places.game, &title)
+                .save_profile(&places.game, &profile_id)
                 .map_err(|e| format!("could not save imported touch layout: {e}"))?;
             made = Some(saved);
             let skipped = if report.skipped_controls == 0 {
