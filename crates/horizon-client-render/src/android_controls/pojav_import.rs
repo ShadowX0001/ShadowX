@@ -337,8 +337,11 @@ mod tests {
             "mDrawerDataList": []
         }"#;
         let report = import_pojav_json(json, [1600, 900]).unwrap();
-        assert_eq!(report.imported_controls, 2);
-        assert_eq!(report.skipped_controls, 2);
+        assert_eq!(report.imported_controls, 3);
+        assert_eq!(report.skipped_controls, 1);
+        assert_eq!(report.settings.control_style, ControlStyle::GoyControl);
+        assert_eq!(report.settings.custom_buttons.len(), 1);
+        assert_eq!(report.settings.custom_buttons[0].key, "key.keyboard.w");
         let debug = report.settings.layouts[Mode::Crosshair.index()][Control::Debug as usize];
         assert!((debug.center[0] - 0.02625).abs() < 0.001);
         assert!((debug.center[1] - 0.01889).abs() < 0.001);

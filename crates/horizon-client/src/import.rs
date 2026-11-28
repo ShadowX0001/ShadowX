@@ -277,7 +277,6 @@ pub fn install(path: &Path, name: &str, places: &Places) -> Result<Installed, St
                 [1920, 1080],
             )?;
             let mut settings = report.settings;
-            settings.control_style = horizon_client_render::android_controls::ControlStyle::Mcpe;
             settings.preset_name = title.clone();
             settings.preset_description = "Imported from PojavLauncher / Mojo".to_owned();
             settings.preset_id =

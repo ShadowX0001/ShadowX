@@ -87,7 +87,9 @@ reference surface and stores normalized positions so the preset adapts to the
 device's screen.
 
 Standard controls mapped by their GLFW key codes or known names include jump,
-sneak, attack, use, inventory, chat, pause, perspective and debug. Opacity,
-toggle, swipe and pass-through flags are retained. Unsupported custom buttons,
-system shortcuts, drawers and custom joysticks are reported/skipped rather than
-silently mapped to the wrong action. The original JSON file is never modified.
+sneak, attack, use, inventory, chat, pause, perspective and debug. Common WASD
+and letter-key controls are retained as GoyControl buttons. Opacity, toggle,
+swipe and pass-through flags are retained. Unsupported custom buttons, system
+shortcuts, drawers and custom joysticks are reported/skipped rather than silently
+mapped to the wrong action. If custom keyboard buttons are present, the imported
+preset uses GoyControl; otherwise it uses MCPE. The original JSON file is never modified.
