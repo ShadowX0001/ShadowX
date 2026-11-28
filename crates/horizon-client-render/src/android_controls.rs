@@ -32,8 +32,8 @@ pub fn set_current_hud_opacity_scale(scale: f32) {
 }
 
 pub mod custom;
-pub mod pojav_import;
 pub mod editor;
+pub mod pojav_import;
 pub use custom::CustomButton;
 pub use editor::{Editor, EditorDragKind, PickerStep};
 pub mod layout;
