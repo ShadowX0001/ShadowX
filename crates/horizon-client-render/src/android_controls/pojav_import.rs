@@ -23,7 +23,10 @@ struct Expression<'a> {
 
 impl<'a> Expression<'a> {
     fn new(input: &'a str) -> Self {
-        Self { input: input.as_bytes(), at: 0 }
+        Self {
+            input: input.as_bytes(),
+            at: 0,
+        }
     }
 
     fn spaces(&mut self) {
@@ -37,8 +40,14 @@ impl<'a> Expression<'a> {
         loop {
             self.spaces();
             match self.input.get(self.at).copied() {
-                Some(b'+') => { self.at += 1; value += self.term()?; }
-                Some(b'-') => { self.at += 1; value -= self.term()?; }
+                Some(b'+') => {
+                    self.at += 1;
+                    value += self.term()?;
+                }
+                Some(b'-') => {
+                    self.at += 1;
+                    value -= self.term()?;
+                }
                 _ => return Some(value),
             }
         }
@@ -49,7 +58,10 @@ impl<'a> Expression<'a> {
         loop {
             self.spaces();
             match self.input.get(self.at).copied() {
-                Some(b'*') => { self.at += 1; value *= self.factor()?; }
+                Some(b'*') => {
+                    self.at += 1;
+                    value *= self.factor()?;
+                }
                 Some(b'/') => {
                     self.at += 1;
                     let divisor = self.factor()?;
@@ -75,7 +87,9 @@ impl<'a> Expression<'a> {
             self.at += 1;
             let value = self.expression()?;
             self.spaces();
-            if self.input.get(self.at) != Some(&b')') { return None; }
+            if self.input.get(self.at) != Some(&b')') {
+                return None;
+            }
             self.at += 1;
             return Some(value);
         }
@@ -97,7 +111,8 @@ fn eval_position(value: &Value, vars: &[(&str, f32)]) -> Option<f32> {
     let raw = value.as_str()?;
     let mut expanded = raw.to_owned();
     for (name, value) in vars {
-        expanded = expanded.replace(&format!("${{name}}"), &value.to_string());
+        let token = "$".to_owned() + "{" + name + "}";
+        expanded = expanded.replace(&token, &value.to_string());
     }
     if expanded.contains("{") || expanded.contains("}") {
         return None;
@@ -112,7 +127,11 @@ fn control_for_item(item: &Value) -> Option<Control> {
     let code = item
         .get("keycodes")
         .and_then(Value::as_array)
-        .and_then(|codes| codes.iter().find_map(Value::as_i64))
+        .and_then(|codes| {
+            codes
+                .iter()
+                .find_map(|value| value.as_i64().filter(|code| *code != 0))
+        })
         .unwrap_or(0);
     match code {
         292 => return Some(Control::Debug),       // GLFW F3
