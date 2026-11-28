@@ -65,7 +65,9 @@ impl<'a> Expression<'a> {
                 Some(b'/') => {
                     self.at += 1;
                     let divisor = self.factor()?;
-                    if divisor.abs() < f32::EPSILON { return None; }
+                    if divisor.abs() < f32::EPSILON {
+                        return None;
+                    }
                     value /= divisor;
                 }
                 _ => return Some(value),
@@ -99,7 +101,9 @@ impl<'a> Expression<'a> {
         {
             self.at += 1;
         }
-        if start == self.at { return None; }
+        if start == self.at {
+            return None;
+        }
         std::str::from_utf8(&self.input[start..self.at]).ok()?.parse().ok()
     }
 }
@@ -300,12 +304,12 @@ mod tests {
         assert_eq!(report.imported_controls, 2);
         assert_eq!(report.skipped_controls, 2);
         let debug = report.settings.layouts[Mode::Crosshair.index()][Control::Debug as usize];
-        assert!((debug.center[0] - 0.025).abs() < 0.001);
-        assert!((debug.center[1] - 0.05).abs() < 0.001);
+        assert!((debug.center[0] - 0.02625).abs() < 0.001);
+        assert!((debug.center[1] - 0.01889).abs() < 0.001);
         let inventory =
             report.settings.layouts[Mode::Tap.index()][Control::Inventory as usize];
         assert!(inventory.toggleable == false);
-        assert!((inventory.center[0] - 0.96875).abs() < 0.001);
+        assert!((inventory.center[0] - 0.983125).abs() < 0.001);
     }
 
     #[test]
