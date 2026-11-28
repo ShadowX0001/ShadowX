@@ -76,3 +76,16 @@ selection and composition synchronization for supported fields.
 **H > Recommended > Keyboard Button** optionally adds **Keys** beside Mouse/Back in
 menus (off by default). It is a manual shortcut; automatic field activation does
 not depend on it.
+
+## PojavLauncher / Mojo layout import
+
+The render crate exposes `android_controls::pojav_import::import_pojav_json`
+for importing the standard controls in PojavLauncher/Mojo JSON files. Pass the
+source viewport dimensions when the layout uses pixel coordinates. Standard
+movement, jump, sneak, attack, use, sprint, inventory, chat, pause, perspective,
+offhand and debug controls are converted into the three ShadowX touch schemes.
+Opacity, toggle, swipe and pass-through flags are retained. Unsupported custom
+buttons and dynamic coordinate expressions are reported in the import report
+rather than silently mapped to an incorrect action. The source JSON is never
+modified. This importer is a library API; the in-app file-picker/preset workflow
+still needs to call it before it can be exposed as an import button.
