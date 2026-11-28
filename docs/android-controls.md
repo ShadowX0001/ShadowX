@@ -79,13 +79,15 @@ not depend on it.
 
 ## PojavLauncher / Mojo layout import
 
-The render crate exposes `android_controls::pojav_import::import_pojav_json`
-for importing the standard controls in PojavLauncher/Mojo JSON files. Pass the
-source viewport dimensions when the layout uses pixel coordinates. Standard
-movement, jump, sneak, attack, use, sprint, inventory, chat, pause, perspective,
-offhand and debug controls are converted into the three ShadowX touch schemes.
-Opacity, toggle, swipe and pass-through flags are retained. Unsupported custom
-buttons and dynamic coordinate expressions are reported in the import report
-rather than silently mapped to an incorrect action. The source JSON is never
-modified. This importer is a library API; the in-app file-picker/preset workflow
-still needs to call it before it can be exposed as an import button.
+Use the game's **Import file** action to select a PojavLauncher/Mojo exported
+control-layout `.json`. ShadowX recognizes the `mControlDataList` format and
+saves the converted controls as a new MCPE touch preset, which becomes active.
+The import evaluates Pojav's arithmetic position expressions against a 16:9
+reference surface and stores normalized positions so the preset adapts to the
+device's screen.
+
+Standard controls mapped by their GLFW key codes or known names include jump,
+sneak, attack, use, inventory, chat, pause, perspective and debug. Opacity,
+toggle, swipe and pass-through flags are retained. Unsupported custom buttons,
+system shortcuts, drawers and custom joysticks are reported/skipped rather than
+silently mapped to the wrong action. The original JSON file is never modified.
