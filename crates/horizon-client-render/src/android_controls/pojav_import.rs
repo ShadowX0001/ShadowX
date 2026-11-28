@@ -1,9 +1,4 @@
-//! Importer for PojavLauncher/Mojo-compatible custom control JSON.
-//!
-//! Pojav stores controls in `mControlDataList` with normalized or pixel-based
-//! positions. This importer converts the standard Minecraft controls into the
-//! launcher's normalized touch preset model. Unknown/custom controls are
-//! reported instead of silently being assigned the wrong action.
+//! Importer for PojavLauncher/Mojo custom-control JSON layouts.
 use super::layout::{Control, Mode, Placement, Settings};
 use serde_json::Value;
 
@@ -19,22 +14,119 @@ fn number(value: &Value) -> Option<f32> {
     value.as_f64().map(|n| n as f32).filter(|n| n.is_finite())
 }
 
-fn normalized(value: &Value, extent: f32) -> Option<f32> {
-    let n = number(value)?;
-    if n < 0.0 {
-        return None;
-    }
-    Some(
-        if n > 1.0 && extent > 0.0 {
-            n / extent
-        } else {
-            n
-        }
-        .clamp(0.0, 1.0),
-    )
+/// Small arithmetic evaluator for Pojav's documented dynamicX/dynamicY expressions.
+/// Only arithmetic and known layout variables are accepted; no code is evaluated.
+struct Expression<'a> {
+    input: &'a [u8],
+    at: usize,
 }
 
-fn control_for_name(name: &str) -> Option<Control> {
+impl<'a> Expression<'a> {
+    fn new(input: &'a str) -> Self {
+        Self { input: input.as_bytes(), at: 0 }
+    }
+
+    fn spaces(&mut self) {
+        while self.at < self.input.len() && self.input[self.at].is_ascii_whitespace() {
+            self.at += 1;
+        }
+    }
+
+    fn expression(&mut self) -> Option<f32> {
+        let mut value = self.term()?;
+        loop {
+            self.spaces();
+            match self.input.get(self.at).copied() {
+                Some(b'+') => { self.at += 1; value += self.term()?; }
+                Some(b'-') => { self.at += 1; value -= self.term()?; }
+                _ => return Some(value),
+            }
+        }
+    }
+
+    fn term(&mut self) -> Option<f32> {
+        let mut value = self.factor()?;
+        loop {
+            self.spaces();
+            match self.input.get(self.at).copied() {
+                Some(b'*') => { self.at += 1; value *= self.factor()?; }
+                Some(b'/') => {
+                    self.at += 1;
+                    let divisor = self.factor()?;
+                    if divisor.abs() < f32::EPSILON { return None; }
+                    value /= divisor;
+                }
+                _ => return Some(value),
+            }
+        }
+    }
+
+    fn factor(&mut self) -> Option<f32> {
+        self.spaces();
+        if self.input.get(self.at) == Some(&b'+') {
+            self.at += 1;
+            return self.factor();
+        }
+        if self.input.get(self.at) == Some(&b'-') {
+            self.at += 1;
+            return Some(-self.factor()?);
+        }
+        if self.input.get(self.at) == Some(&b'(') {
+            self.at += 1;
+            let value = self.expression()?;
+            self.spaces();
+            if self.input.get(self.at) != Some(&b')') { return None; }
+            self.at += 1;
+            return Some(value);
+        }
+        let start = self.at;
+        while self.at < self.input.len()
+            && (self.input[self.at].is_ascii_digit() || self.input[self.at] == b'.')
+        {
+            self.at += 1;
+        }
+        if start == self.at { return None; }
+        std::str::from_utf8(&self.input[start..self.at]).ok()?.parse().ok()
+    }
+}
+
+fn eval_position(value: &Value, vars: &[(&str, f32)]) -> Option<f32> {
+    if let Some(n) = number(value) {
+        return Some(n);
+    }
+    let raw = value.as_str()?;
+    let mut expanded = raw.to_owned();
+    for (name, value) in vars {
+        expanded = expanded.replace(&format!("${{name}}"), &value.to_string());
+    }
+    if expanded.contains("{") || expanded.contains("}") {
+        return None;
+    }
+    let mut parser = Expression::new(&expanded);
+    let result = parser.expression()?;
+    parser.spaces();
+    (parser.at == parser.input.len() && result.is_finite()).then_some(result)
+}
+
+fn control_for_item(item: &Value) -> Option<Control> {
+    let code = item
+        .get("keycodes")
+        .and_then(Value::as_array)
+        .and_then(|codes| codes.iter().find_map(Value::as_i64))
+        .unwrap_or(0);
+    match code {
+        292 => return Some(Control::Debug),       // GLFW F3
+        294 => return Some(Control::Perspective), // GLFW F5
+        84 => return Some(Control::Chat),         // GLFW T
+        69 => return Some(Control::Inventory),    // GLFW E
+        340 | 344 => return Some(Control::Sneak),  // GLFW Shift
+        32 => return Some(Control::Jump),         // GLFW Space
+        -3 => return Some(Control::Attack),        // Pojav primary mouse
+        -4 => return Some(Control::Use),           // Pojav secondary mouse
+        _ => {}
+    }
+
+    let name = item.get("name").and_then(Value::as_str).unwrap_or("");
     let key: String = name
         .to_ascii_lowercase()
         .chars()
@@ -45,24 +137,21 @@ fn control_for_name(name: &str) -> Option<Control> {
         "move" | "joystick" | "movement" | "leftjoystick" => Some(Control::Move),
         "jump" | "flyup" => Some(Control::Jump),
         "sneak" | "crouch" | "flydown" => Some(Control::Sneak),
-        "attack" | "mine" | "leftclick" => Some(Control::Attack),
-        "use" | "place" | "rightclick" => Some(Control::Use),
+        "attack" | "mine" | "leftclick" | "pri" => Some(Control::Attack),
+        "use" | "place" | "rightclick" | "sec" => Some(Control::Use),
         "sprint" | "run" => Some(Control::Sprint),
         "inventory" | "inv" => Some(Control::Inventory),
         "chat" => Some(Control::Chat),
         "pause" | "menu" => Some(Control::Pause),
-        "perspective" | "camera" | "f5" => Some(Control::Perspective),
+        "perspective" | "camera" | "f5" | "3rd" => Some(Control::Perspective),
         "offhand" | "swap" => Some(Control::Offhand),
         "debug" | "f3" => Some(Control::Debug),
         _ => None,
     }
 }
 
-/// Convert a Pojav control JSON document into ShadowX touch settings.
-///
-/// `viewport` is the source layout's width and height in pixels. Pass the
-/// dimensions used when the layout was authored; normalized positions work
-/// regardless of viewport. The source file is never modified.
+/// Convert standard Pojav/Mojo controls into ShadowX normalized placements.
+/// `viewport` is the source layout's screen width and height in pixels.
 pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport, String> {
     let root: Value =
         serde_json::from_str(input).map_err(|e| format!("Invalid control-layout JSON: {e}"))?;
@@ -76,35 +165,51 @@ pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport
     let mut warnings = Vec::new();
     let width = viewport[0].max(1) as f32;
     let height = viewport[1].max(1) as f32;
+    let margin = 2.0_f32;
 
     for (index, item) in list.iter().enumerate() {
         let name = item.get("name").and_then(Value::as_str).unwrap_or("");
-        let Some(control) = control_for_name(name) else {
+        let Some(control) = control_for_item(item) else {
             skipped_controls += 1;
             warnings.push(format!(
-                "Control #{index} ('{name}') is custom or unsupported and was skipped."
+                "Control #{index} ('{name}') is a custom/system key and was skipped."
             ));
             continue;
         };
-        let x = item.get("dynamicX").and_then(|v| normalized(v, width));
-        let y = item.get("dynamicY").and_then(|v| normalized(v, height));
+        let w = item.get("width").and_then(number).unwrap_or(64.0).max(1.0);
+        let h = item.get("height").and_then(number).unwrap_or(w).max(1.0);
+        let vars = [
+            ("screen_width", width),
+            ("screen_height", height),
+            ("width", w),
+            ("height", h),
+            ("left", 0.0),
+            ("top", 0.0),
+            ("right", width - w),
+            ("bottom", height - h),
+            ("margin", margin),
+        ];
+        let x = item.get("dynamicX").and_then(|v| eval_position(v, &vars));
+        let y = item.get("dynamicY").and_then(|v| eval_position(v, &vars));
         let (Some(x), Some(y)) = (x, y) else {
             skipped_controls += 1;
             warnings.push(format!(
-                "Control '{name}' has a non-numeric/dynamic position and was skipped."
+                "Control '{name}' has an unsupported position expression and was skipped."
             ));
             continue;
         };
-        let w = item.get("width").and_then(number).unwrap_or(64.0);
-        let h = item.get("height").and_then(number).unwrap_or(w);
-        let max_dimension = w.max(h).max(1.0);
+        // Pojav expressions position the top-left corner; ShadowX stores the center.
+        let center_x = ((x + w / 2.0) / width).clamp(0.0, 1.0);
+        let center_y = ((y + h / 2.0) / height).clamp(0.0, 1.0);
+        // Placement size is a fraction of surface height; ratios preserve non-square buttons.
+        let max_dimension = w.max(h);
         let size = (max_dimension / height).clamp(0.035, 0.60);
         let opacity = item
             .get("opacity")
             .and_then(number)
             .unwrap_or(0.65)
             .clamp(0.0, 1.0);
-        let mut placement = Placement::new(x, y, size);
+        let mut placement = Placement::new(center_x, center_y, size);
         placement.opacity = opacity;
         placement.width_ratio = (w / max_dimension).clamp(0.1, 4.0);
         placement.height_ratio = (h / max_dimension).clamp(0.1, 4.0);
@@ -125,6 +230,24 @@ pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport
         }
         imported_controls += 1;
     }
+
+    if let Some(drawers) = root.get("mDrawerDataList").and_then(Value::as_array) {
+        if !drawers.is_empty() {
+            skipped_controls += drawers.len();
+            warnings.push(format!(
+                "{} control drawer(s) were not imported; ShadowX has no matching drawer model yet.",
+                drawers.len()
+            ));
+        }
+    }
+    if let Some(joysticks) = root.get("mJoystickDataList").and_then(Value::as_array) {
+        if !joysticks.is_empty() {
+            warnings.push(format!(
+                "{} custom joystick(s) were not imported; the built-in ShadowX movement control remains available.",
+                joysticks.len()
+            ));
+        }
+    }
     if imported_controls == 0 {
         return Err("No supported standard controls were found in this Pojav layout.".into());
     }
@@ -142,34 +265,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn imports_standard_controls_and_normalizes_pixel_positions() {
+    fn imports_pojav_default_layout_names_and_expressions() {
         let json = r#"{
-            "version": 3,
+            "version": 4,
+            "scaledAt": 100,
             "mControlDataList": [
-                {"name":"button_jump","dynamicX":900,"dynamicY":700,"width":100,"height":100,"opacity":0.8,"isToggle":true},
-                {"name":"ATTACK","dynamicX":1200,"dynamicY":500,"width":80,"height":80},
-                {"name":"CUSTOM_BUTTON","dynamicX":600,"dynamicY":600,"width":60,"height":60}
-            ]
+                {"name":"Debug","keycodes":[292,0,0,0],"dynamicX":"${margin}","dynamicY":"${margin}","width":80,"height":30,"opacity":0.8},
+                {"name":"Inv","keycodes":[69,0,0,0],"dynamicX":"${right} - ${margin}","dynamicY":"${bottom} - ${margin}","width":50,"height":50},
+                {"name":"▲","keycodes":[87,0,0,0],"dynamicX":"${margin}","dynamicY":"${bottom} - ${height}","width":50,"height":50},
+                {"name":"Keyboard","keycodes":[-1,0,0,0],"dynamicX":"${margin}","dynamicY":"${margin}","width":80,"height":30}
+            ],
+            "mDrawerDataList": []
         }"#;
         let report = import_pojav_json(json, [1600, 900]).unwrap();
         assert_eq!(report.imported_controls, 2);
-        assert_eq!(report.skipped_controls, 1);
-        let jump = report.settings.layouts[Mode::Crosshair.index()][Control::Jump as usize];
-        assert!((jump.center[0] - 0.5625).abs() < 0.001);
-        assert!((jump.center[1] - 0.7777).abs() < 0.002);
-        assert!(jump.toggleable);
+        assert_eq!(report.skipped_controls, 2);
+        let debug = report.settings.layouts[Mode::Crosshair.index()][Control::Debug as usize];
+        assert!((debug.center[0] - 0.025).abs() < 0.001);
+        assert!((debug.center[1] - 0.05).abs() < 0.001);
+        let inventory =
+            report.settings.layouts[Mode::Tap.index()][Control::Inventory as usize];
+        assert!(inventory.toggleable == false);
+        assert!((inventory.center[0] - 0.96875).abs() < 0.001);
+    }
+
+    #[test]
+    fn expression_parser_obeys_precedence_and_rejects_unknown_variables() {
+        let vars = [("width", 50.0), ("screen_width", 1280.0)];
+        let parsed = eval_position(&Value::String("2 + ${width} * 3".into()), &vars);
+        assert_eq!(parsed, Some(152.0));
+        assert!(eval_position(
+            &Value::String("${unknown} + 2".into()),
+            &vars
+        ).is_none());
     }
 
     #[test]
     fn rejects_missing_control_list_and_invalid_json() {
         assert!(import_pojav_json("{", [1920, 1080]).is_err());
         assert!(import_pojav_json("{}", [1920, 1080]).is_err());
-    }
-
-    #[test]
-    fn reports_dynamic_expression_positions_instead_of_corrupting_layout() {
-        let json = r#"{"mControlDataList":[{"name":"JUMP","dynamicX":"${screen_width} - 100","dynamicY":300,"width":80}]}"#;
-        let report = import_pojav_json(json, [1920, 1080]).unwrap_err();
-        assert!(report.contains("No supported standard controls"));
     }
 }
