@@ -40,7 +40,8 @@ fn control_for_name(name: &str) -> Option<Control> {
         .chars()
         .filter(|c| !matches!(c, ' ' | '-' | '_'))
         .collect();
-    match key.as_str() {
+    let key = key.strip_prefix("button").unwrap_or(&key);
+    match key {
         "move" | "joystick" | "movement" | "leftjoystick" => Some(Control::Move),
         "jump" | "flyup" => Some(Control::Jump),
         "sneak" | "crouch" | "flydown" => Some(Control::Sneak),
@@ -96,7 +97,8 @@ pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport
         };
         let w = item.get("width").and_then(number).unwrap_or(64.0);
         let h = item.get("height").and_then(number).unwrap_or(w);
-        let size = ((w / width).max(h / height)).clamp(0.035, 0.60);
+        let max_dimension = w.max(h).max(1.0);
+        let size = (max_dimension / height).clamp(0.035, 0.60);
         let opacity = item
             .get("opacity")
             .and_then(number)
@@ -104,6 +106,8 @@ pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport
             .clamp(0.0, 1.0);
         let mut placement = Placement::new(x, y, size);
         placement.opacity = opacity;
+        placement.width_ratio = (w / max_dimension).clamp(0.1, 4.0);
+        placement.height_ratio = (h / max_dimension).clamp(0.1, 4.0);
         placement.toggleable = item
             .get("isToggle")
             .and_then(Value::as_bool)
@@ -142,7 +146,7 @@ mod tests {
         let json = r#"{
             "version": 3,
             "mControlDataList": [
-                {"name":"JUMP","dynamicX":900,"dynamicY":700,"width":100,"height":100,"opacity":0.8,"isToggle":true},
+                {"name":"button_jump","dynamicX":900,"dynamicY":700,"width":100,"height":100,"opacity":0.8,"isToggle":true},
                 {"name":"ATTACK","dynamicX":1200,"dynamicY":500,"width":80,"height":80},
                 {"name":"CUSTOM_BUTTON","dynamicX":600,"dynamicY":600,"width":60,"height":60}
             ]
