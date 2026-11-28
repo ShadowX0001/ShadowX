@@ -1,5 +1,6 @@
 //! Importer for PojavLauncher/Mojo custom-control JSON layouts.
-use super::layout::{Control, Mode, Placement, Settings};
+use super::custom::CustomButton;
+use super::layout::{Control, ControlStyle, Mode, Placement, Settings};
 use serde_json::Value;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -173,6 +174,23 @@ fn control_for_item(item: &Value) -> Option<Control> {
     }
 }
 
+fn custom_key_token(code: i64) -> Option<&'static str> {
+    match code {
+        87 => Some("key.keyboard.w"),
+        65 => Some("key.keyboard.a"),
+        83 => Some("key.keyboard.s"),
+        68 => Some("key.keyboard.d"),
+        81 => Some("key.keyboard.q"),
+        82 => Some("key.keyboard.r"),
+        70 => Some("key.keyboard.f"),
+        71 => Some("key.keyboard.g"),
+        67 => Some("key.keyboard.c"),
+        88 => Some("key.keyboard.x"),
+        90 => Some("key.keyboard.z"),
+        _ => None,
+    }
+}
+
 /// Convert standard Pojav/Mojo controls into ShadowX normalized placements.
 /// `viewport` is the source layout's screen width and height in pixels.
 pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport, String> {
@@ -192,13 +210,23 @@ pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport
 
     for (index, item) in list.iter().enumerate() {
         let name = item.get("name").and_then(Value::as_str).unwrap_or("");
-        let Some(control) = control_for_item(item) else {
+        let code = item
+            .get("keycodes")
+            .and_then(Value::as_array)
+            .and_then(|codes| {
+                codes
+                    .iter()
+                    .find_map(|value| value.as_i64().filter(|code| *code != 0))
+            })
+            .unwrap_or(0);
+        let control = control_for_item(item);
+        if control.is_none() && custom_key_token(code).is_none() {
             skipped_controls += 1;
             warnings.push(format!(
                 "Control #{index} ('{name}') is a custom/system key and was skipped."
             ));
             continue;
-        };
+        }
         let w = item.get("width").and_then(number).unwrap_or(64.0).max(1.0);
         let h = item.get("height").and_then(number).unwrap_or(w).max(1.0);
         let vars = [
@@ -248,8 +276,16 @@ pub fn import_pojav_json(input: &str, viewport: [u32; 2]) -> Result<ImportReport
             .get("passThruEnabled")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        for mode in Mode::ALL {
-            settings.layouts[mode.index()][control as usize] = placement;
+        if let Some(control) = control {
+            for mode in Mode::ALL {
+                settings.layouts[mode.index()][control as usize] = placement;
+            }
+        } else if let Some(token) = custom_key_token(code) {
+            let mut button = CustomButton::new(token.to_owned(), settings.custom_buttons.len());
+            button.custom_label = name.to_owned();
+            button.layouts = [placement; 3];
+            settings.custom_buttons.push(button);
+            settings.control_style = ControlStyle::GoyControl;
         }
         imported_controls += 1;
     }
