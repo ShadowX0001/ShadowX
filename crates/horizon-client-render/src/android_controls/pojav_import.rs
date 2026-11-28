@@ -26,7 +26,7 @@ fn normalized(value: &Value, extent: f32) -> Option<f32> {
 }
 
 fn control_for_name(name: &str) -> Option<Control> {
-    let key = name.to_ascii_lowercase().replace([' ', '-', '_'], "");
+    let key: String = name.to_ascii_lowercase().chars().filter(|c| !matches!(c, ' ' | '-' | '_')).collect();
     match key.as_str() {
         "move" | "joystick" | "movement" | "leftjoystick" => Some(Control::Move),
         "jump" | "flyup" => Some(Control::Jump),
