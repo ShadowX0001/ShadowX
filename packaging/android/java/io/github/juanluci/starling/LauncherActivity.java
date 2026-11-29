@@ -56,14 +56,19 @@ public final class LauncherActivity extends Activity {
                     new AlertDialog.Builder(this).setTitle("Import failed")
                             .setMessage(error).setPositiveButton("OK", null).show();
                 }
-                showHome();
+                showRestarting("Opening ShadowX Launcher…");
+                play();
             });
         } else if (StartupRecovery.interrupted(this)) {
             startActivity(new Intent(this, DiagnosticsActivity.class)
                     .putExtra(StartupRecovery.RECOVERY, true));
             finish();
         } else {
-            showHome();
+            // The real launcher (versions, instances, accounts, mods and settings) is the
+            // native Rust ha_launcher rendered by GameActivity. This Java screen is only the
+            // process/restart bridge; never show its old decorative placeholder as the home page.
+            showRestarting("Opening ShadowX Launcher…");
+            play();
         }
     }
 
@@ -184,12 +189,41 @@ public final class LauncherActivity extends Activity {
         launchGame();
     }
 
+    /**
+     * Start the native game without destroying the launcher task. If native startup fails,
+     * Android can return the player to this screen instead of leaving them at the home screen.
+     * A Java-side failure is shown with actionable diagnostics rather than silently closing.
+     */
     private void launchGame() {
-        Intent game = new Intent(this, GameActivity.class);
-        game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(game);
-        overridePendingTransition(0, 0);
-        finish();
+        File nativeLibrary = new File(getApplicationInfo().nativeLibraryDir, "libhorizon_android.so");
+        if (!nativeLibrary.isFile()) {
+            showLaunchError("Game engine library is missing",
+                    "ShadowX could not find libhorizon_android.so in the installed app. Reinstall the latest complete APK.");
+            return;
+        }
+        try {
+            Intent game = new Intent(this, GameActivity.class);
+            game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(game);
+            overridePendingTransition(0, 0);
+        } catch (Exception error) {
+            android.util.Log.e("ShadowXLauncher", "Could not start the native game activity", error);
+            String detail = error.getMessage();
+            showLaunchError("Could not start ShadowX",
+                    detail == null || detail.isEmpty()
+                            ? error.getClass().getSimpleName()
+                            : error.getClass().getSimpleName() + ": " + detail);
+        }
+    }
+
+    private void showLaunchError(String title, String detail) {
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(detail + "\\n\\nThe launcher has been kept open. Open Settings → Run diagnostics and share the report if the problem continues.")
+                .setPositiveButton("Run diagnostics", (dialog, which) ->
+                        startActivity(new Intent(this, DiagnosticsActivity.class)))
+                .setNegativeButton("OK", null)
+                .show();
     }
 
     @SuppressWarnings("deprecation")
@@ -338,7 +372,7 @@ public final class LauncherActivity extends Activity {
                 txt(c,page==1?"GAME PROFILE":page==2?"PRIVATE IMPORT INBOX":page==3?"PREFERENCES":"ABOUT SHADOWX",pad+d(18),y+d(82),12*u,purple,true);
                 txt(c,page==1?"ShadowX native client":page==2?"Stage files for review":page==3?"Device & launcher":"A better way to play",pad+d(18),y+d(108),17*u,bright,true);
                 txt(c,page==1?"One native game profile is available.":page==2?"Imported files are staged, not installed automatically.":page==3?"Check compatibility and manage game storage.":"Built on the Starling engine.",pad+d(18),y+d(132),10*u,muted,false);
-                txt(c,page==1?"Android Java Edition runtime is not enabled yet.":page==2?lastImport:page==3?graphicsStatus():"ShadowX Launcher 0.1.0",pad+d(18),y+d(154),10*u,muted,false);
+                txt(c,page==1?"Java runtime and game files are prepared on first launch.":page==2?lastImport:page==3?graphicsStatus():"ShadowX Launcher 0.1.0",pad+d(18),y+d(154),10*u,muted,false);
                 if(page==1) {
                     box(c,pad,y+d(218),w-pad*2,d(52),d(14),panel2);
                     txt(c,"SELECT GAME FOLDER (SAVE ACCESS)",pad+d(16),y+d(249),11*u,bright,true);
