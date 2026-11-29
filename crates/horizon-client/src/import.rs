@@ -29,6 +29,8 @@ pub enum Kind {
     GpuDriver,
     /// A folder horizon-prepare made (`horizon-resources.json`), zipped.
     Resources,
+    /// PojavLauncher/Mojo custom touch-control JSON.
+    TouchLayout,
     /// Bedrock Edition content (.mcpack, .mcaddon, .mcworld, .mctemplate).
     Bedrock,
     /// A PNG: a player skin for `skins/` (`own_skin`).
@@ -48,6 +50,18 @@ pub fn classify(path: &Path) -> (Kind, String) {
         "mcpack" | "mcaddon" | "mcworld" | "mctemplate"
     ) {
         return (Kind::Bedrock, String::new());
+    }
+    // PojavLauncher/Mojo exports a standalone JSON document with this root array.
+    if ext == "json"
+        && File::open(path)
+            .ok()
+            .and_then(|f| serde_json::from_reader::<_, serde_json::Value>(f).ok())
+            .is_some_and(|root| {
+                root.get("mControlDataList")
+                    .is_some_and(serde_json::Value::is_array)
+            })
+    {
+        return (Kind::TouchLayout, String::new());
     }
     // A picked image may have lost its extension on the way: its first bytes tell.
     let mut head = [0u8; 8];
@@ -256,6 +270,50 @@ pub fn install(path: &Path, name: &str, places: &Places) -> Result<Installed, St
             made = Some(to);
             format!("Skin \"{title}\" added and put on")
         }
+        Kind::TouchLayout => {
+            let json = fs::read_to_string(path).map_err(fail)?;
+            // Pojav layouts store expressions rather than a source viewport. Evaluate them
+            // against a 16:9 reference surface; the importer stores normalized coordinates,
+            // so the saved profile scales to the actual device surface.
+            let report = horizon_client_render::android_controls::pojav_import::import_pojav_json(
+                &json,
+                [1920, 1080],
+            )?;
+            let mut settings = report.settings;
+            settings.preset_name = title.clone();
+            settings.preset_description = "Imported from PojavLauncher / Mojo".to_owned();
+            let base_id =
+                horizon_client_render::android_controls::Settings::sanitize_profile_name(&title);
+            let base_id = if base_id == "default" {
+                "imported-layout".to_owned()
+            } else {
+                base_id
+            };
+            let preset_dir = places.game.join(settings.control_style.storage_subdir());
+            let mut profile_id = base_id.clone();
+            let mut suffix = 2;
+            while preset_dir.join(format!("{profile_id}.json")).exists() {
+                profile_id = format!("{base_id}-{suffix}");
+                suffix += 1;
+            }
+            settings.preset_id = profile_id.clone();
+            let saved = settings
+                .save_profile(&places.game, &profile_id)
+                .map_err(|e| format!("could not save imported touch layout: {e}"))?;
+            made = Some(saved);
+            let skipped = if report.skipped_controls == 0 {
+                String::new()
+            } else {
+                format!(
+                    " ({} unsupported controls skipped)",
+                    report.skipped_controls
+                )
+            };
+            format!(
+                "Touch layout \"{title}\" imported and activated: {} controls converted{skipped}",
+                report.imported_controls
+            )
+        }
         Kind::Bedrock => {
             return Err(format!(
                 "{name} is Bedrock Edition content: this game plays Java Edition packs, worlds and mods"
@@ -264,7 +322,7 @@ pub fn install(path: &Path, name: &str, places: &Places) -> Result<Installed, St
         Kind::Unknown => {
             return Err(format!(
                 "the game does not know what {name} is: it takes resource packs, shader packs, \
-                 worlds, mods and GPU drivers as .zip or .starling, and skins as .png"
+                 worlds, mods and GPU drivers as .zip or .starling, touch layouts as Pojav .json, and skins as .png"
             ));
         }
     };
@@ -775,5 +833,34 @@ mod tests {
         ));
         assert!(!inbox_dir.join("pack.zip").exists());
         assert!(places.game.join("resourcepacks/pack.zip").is_file());
+    }
+
+    #[test]
+    fn pojav_json_import_becomes_a_saved_touch_preset() {
+        let dir = scratch("pojav-touch");
+        let places = Places {
+            game: dir.join("game"),
+            resources: dir.join("resources"),
+        };
+        let layout = dir.join("controls.json");
+        fs::write(
+            &layout,
+            r#"{
+                "version": 4,
+                "mControlDataList": [
+                    {"name":"Debug","keycodes":[292,0,0,0],"dynamicX":"${margin}","dynamicY":"${margin}","width":80,"height":30},
+                    {"name":"Jump","keycodes":[32,0,0,0],"dynamicX":"${right} - ${margin}","dynamicY":"${bottom} - ${margin}","width":50,"height":50}
+                ],
+                "mDrawerDataList": []
+            }"#,
+        )
+        .unwrap();
+
+        assert_eq!(classify(&layout).0, Kind::TouchLayout);
+        let done = install(&layout, "controls.json", &places).unwrap();
+        assert_eq!(done.kind, Kind::TouchLayout);
+        assert!(done.message.contains("2 controls converted"));
+        assert!(done.path.as_ref().is_some_and(|path| path.is_file()));
+        assert!(places.game.join("horizon-touch.json").is_file());
     }
 }

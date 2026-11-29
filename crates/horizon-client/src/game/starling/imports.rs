@@ -456,6 +456,7 @@ fn done_title(kind: Kind) -> &'static str {
         Kind::GpuDriver => "GPU driver imported",
         Kind::Skin => "Skin imported",
         Kind::Resources => "Minecraft resources imported",
+        Kind::TouchLayout => "Touch controls imported",
         Kind::Bedrock | Kind::Unknown => "Imported",
     }
 }
@@ -600,7 +601,7 @@ fn icon(kind: Kind) -> &'static [&'static str] {
         Kind::ResourcePack | Kind::DataPack | Kind::ShaderPack => PACK,
         Kind::Mod | Kind::NativeMod | Kind::GpuDriver => GEAR,
         Kind::Skin => FACE,
-        Kind::Resources | Kind::Bedrock | Kind::Unknown => BOX,
+        Kind::Resources | Kind::TouchLayout | Kind::Bedrock | Kind::Unknown => BOX,
     }
 }
 
