@@ -246,11 +246,6 @@ public final class LauncherActivity extends Activity {
                 }
                 boolean starting = StartupRecovery.marker(LauncherActivity.this).exists();
                 if (starting) nativeStartMarkerSeen = true;
-                if (nativeStartMarkerSeen && !starting) {
-                    nativeLaunchPending = false;
-                    finish();
-                    return;
-                }
                 long elapsed = SystemClock.uptimeMillis() - nativeLaunchStartedAt;
                 // A Java/NativeActivity start failure should not leave a blank bridge for minutes.
                 long limit = nativeStartMarkerSeen ? 120_000L : 25_000L;
