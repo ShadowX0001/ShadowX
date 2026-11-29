@@ -56,14 +56,19 @@ public final class LauncherActivity extends Activity {
                     new AlertDialog.Builder(this).setTitle("Import failed")
                             .setMessage(error).setPositiveButton("OK", null).show();
                 }
-                showHome();
+                showRestarting("Opening ShadowX Launcher…");
+                play();
             });
         } else if (StartupRecovery.interrupted(this)) {
             startActivity(new Intent(this, DiagnosticsActivity.class)
                     .putExtra(StartupRecovery.RECOVERY, true));
             finish();
         } else {
-            showHome();
+            // The real launcher (versions, instances, accounts, mods and settings) is the
+            // native Rust ha_launcher rendered by GameActivity. This Java screen is only the
+            // process/restart bridge; never show its old decorative placeholder as the home page.
+            showRestarting("Opening ShadowX Launcher…");
+            play();
         }
     }
 
