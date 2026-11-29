@@ -276,7 +276,7 @@ public final class LauncherActivity extends Activity {
     private void showLaunchError(String title, String detail) {
         new AlertDialog.Builder(this)
                 .setTitle(title)
-                .setMessage(detail + "\\n\\nThe launcher has been kept open. Open Diagnostics and share the report if the problem continues.")
+                .setMessage(detail + "\n\nThe launcher has been kept open. Open Diagnostics and share the report if the problem continues.")
                 .setPositiveButton("Run diagnostics", (dialog, which) ->
                         startActivity(new Intent(this, DiagnosticsActivity.class)))
                 .setNegativeButton("OK", null)
