@@ -238,6 +238,12 @@ public final class LauncherActivity extends Activity {
         nativeStartupWatchdog = new Runnable() {
             @Override public void run() {
                 if (!nativeLaunchPending || isFinishing()) return;
+                boolean ready = StartupRecovery.readyMarker(LauncherActivity.this).isFile();
+                if (ready) {
+                    nativeLaunchPending = false;
+                    finish();
+                    return;
+                }
                 boolean starting = StartupRecovery.marker(LauncherActivity.this).exists();
                 if (starting) nativeStartMarkerSeen = true;
                 if (nativeStartMarkerSeen && !starting) {
