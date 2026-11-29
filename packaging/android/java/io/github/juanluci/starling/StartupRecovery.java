@@ -11,11 +11,19 @@ import org.json.JSONObject;
 final class StartupRecovery {
     static final String RECOVERY = "dev.shadowx.launcher.INTERRUPTED_START";
     // Shared app-private marker: the launcher bridge and NativeActivity run in separate processes.\n    static File marker(Context context) { return new File(context.getFilesDir(), "starling-starting"); }
+    static File readyMarker(Context context) {
+        return new File(context.getFilesDir(), "shadowx-native-first-frame");
+    }
     static void begin(Context context) {
+        readyMarker(context).delete();
         try { new FileOutputStream(marker(context)).close(); }
         catch (java.io.IOException error) { android.util.Log.w("starling", "Cannot record startup", error); }
     }
-    static void shown(Context context) { marker(context).delete(); }
+    static void shown(Context context) {
+        marker(context).delete();
+        try { new FileOutputStream(readyMarker(context)).close(); }
+        catch (java.io.IOException error) { android.util.Log.w("starling", "Cannot record first frame", error); }
+    }
     static void offered(Context context) {
         // Keep the session's evidence for export, but do not route this attempt again.
         marker(context).delete();
