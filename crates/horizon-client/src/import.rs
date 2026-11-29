@@ -56,7 +56,10 @@ pub fn classify(path: &Path) -> (Kind, String) {
         && File::open(path)
             .ok()
             .and_then(|f| serde_json::from_reader::<_, serde_json::Value>(f).ok())
-            .is_some_and(|root| root.get("mControlDataList").is_some_and(serde_json::Value::is_array))
+            .is_some_and(|root| {
+                root.get("mControlDataList")
+                    .is_some_and(serde_json::Value::is_array)
+            })
     {
         return (Kind::TouchLayout, String::new());
     }
@@ -301,7 +304,10 @@ pub fn install(path: &Path, name: &str, places: &Places) -> Result<Installed, St
             let skipped = if report.skipped_controls == 0 {
                 String::new()
             } else {
-                format!(" ({} unsupported controls skipped)", report.skipped_controls)
+                format!(
+                    " ({} unsupported controls skipped)",
+                    report.skipped_controls
+                )
             };
             format!(
                 "Touch layout \"{title}\" imported and activated: {} controls converted{skipped}",

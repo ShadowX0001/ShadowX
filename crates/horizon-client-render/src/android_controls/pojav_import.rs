@@ -105,7 +105,10 @@ impl<'a> Expression<'a> {
         if start == self.at {
             return None;
         }
-        std::str::from_utf8(&self.input[start..self.at]).ok()?.parse().ok()
+        std::str::from_utf8(&self.input[start..self.at])
+            .ok()?
+            .parse()
+            .ok()
     }
 }
 
@@ -143,10 +146,10 @@ fn control_for_item(item: &Value) -> Option<Control> {
         294 => return Some(Control::Perspective), // GLFW F5
         84 => return Some(Control::Chat),         // GLFW T
         69 => return Some(Control::Inventory),    // GLFW E
-        340 | 344 => return Some(Control::Sneak),  // GLFW Shift
+        340 | 344 => return Some(Control::Sneak), // GLFW Shift
         32 => return Some(Control::Jump),         // GLFW Space
-        -3 => return Some(Control::Attack),        // Pojav primary mouse
-        -4 => return Some(Control::Use),           // Pojav secondary mouse
+        -3 => return Some(Control::Attack),       // Pojav primary mouse
+        -4 => return Some(Control::Use),          // Pojav secondary mouse
         _ => {}
     }
 
@@ -345,8 +348,7 @@ mod tests {
         let debug = report.settings.layouts[Mode::Crosshair.index()][Control::Debug as usize];
         assert!((debug.center[0] - 0.02625).abs() < 0.001);
         assert!((debug.center[1] - 0.01889).abs() < 0.001);
-        let inventory =
-            report.settings.layouts[Mode::Tap.index()][Control::Inventory as usize];
+        let inventory = report.settings.layouts[Mode::Tap.index()][Control::Inventory as usize];
         assert!(inventory.toggleable == false);
         assert!((inventory.center[0] - 0.983125).abs() < 0.001);
     }
@@ -356,10 +358,7 @@ mod tests {
         let vars = [("width", 50.0), ("screen_width", 1280.0)];
         let parsed = eval_position(&Value::String("2 + ${width} * 3".into()), &vars);
         assert_eq!(parsed, Some(152.0));
-        assert!(eval_position(
-            &Value::String("${unknown} + 2".into()),
-            &vars
-        ).is_none());
+        assert!(eval_position(&Value::String("${unknown} + 2".into()), &vars).is_none());
     }
 
     #[test]
