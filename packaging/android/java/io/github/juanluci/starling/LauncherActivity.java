@@ -14,6 +14,8 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.view.MotionEvent;
@@ -32,6 +34,11 @@ public final class LauncherActivity extends Activity {
     static final String MESSAGE = "dev.shadowx.launcher.MESSAGE";
     private LauncherHome home;
     private static final Object IMPORT_LOCK = new Object();
+    private final Handler startupHandler = new Handler(Looper.getMainLooper());
+    private boolean nativeLaunchPending;
+    private boolean nativeStartMarkerSeen;
+    private long nativeLaunchStartedAt;
+    private Runnable nativeStartupWatchdog;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -206,6 +213,7 @@ public final class LauncherActivity extends Activity {
             game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             startActivity(game);
             overridePendingTransition(0, 0);
+            watchNativeStartup();
         } catch (Exception error) {
             android.util.Log.e("ShadowXLauncher", "Could not start the native game activity", error);
             String detail = error.getMessage();
@@ -216,10 +224,58 @@ public final class LauncherActivity extends Activity {
         }
     }
 
+    /**
+     * LauncherActivity lives in :launcher while NativeActivity runs in the main process.
+     * If native startup hangs or crashes before firstFrame(), the old bridge stayed on its
+     * "Opening ShadowX…" screen forever. StartupRecovery's marker is shared by both processes:
+     * NativeActivity creates it on entry and firstFrame() removes it. Wait for that handshake,
+     * then close this bridge; if it never completes, open diagnostics instead of spinning forever.
+     */
+    private void watchNativeStartup() {
+        nativeLaunchPending = true;
+        nativeStartMarkerSeen = false;
+        nativeLaunchStartedAt = SystemClock.uptimeMillis();
+        nativeStartupWatchdog = new Runnable() {
+            @Override public void run() {
+                if (!nativeLaunchPending || isFinishing()) return;
+                boolean starting = StartupRecovery.marker(LauncherActivity.this).exists();
+                if (starting) nativeStartMarkerSeen = true;
+                if (nativeStartMarkerSeen && !starting) {
+                    nativeLaunchPending = false;
+                    finish();
+                    return;
+                }
+                long elapsed = SystemClock.uptimeMillis() - nativeLaunchStartedAt;
+                // A Java/NativeActivity start failure should not leave a blank bridge for minutes.
+                long limit = nativeStartMarkerSeen ? 120_000L : 25_000L;
+                if (elapsed >= limit) {
+                    nativeLaunchPending = false;
+                    android.util.Log.e("ShadowXLauncher",
+                            "Native launcher did not reach firstFrame; markerSeen="
+                                    + nativeStartMarkerSeen + ", elapsedMs=" + elapsed);
+                    Intent diagnostics = new Intent(LauncherActivity.this, DiagnosticsActivity.class);
+                    diagnostics.putExtra(StartupRecovery.RECOVERY, true);
+                    diagnostics.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    startActivity(diagnostics);
+                    finish();
+                    return;
+                }
+                startupHandler.postDelayed(this, 500L);
+            }
+        };
+        startupHandler.postDelayed(nativeStartupWatchdog, 500L);
+    }
+
+    @Override protected void onDestroy() {
+        nativeLaunchPending = false;
+        if (nativeStartupWatchdog != null) startupHandler.removeCallbacks(nativeStartupWatchdog);
+        super.onDestroy();
+    }
+
     private void showLaunchError(String title, String detail) {
         new AlertDialog.Builder(this)
                 .setTitle(title)
-                .setMessage(detail + "\\n\\nThe launcher has been kept open. Open Settings → Run diagnostics and share the report if the problem continues.")
+                .setMessage(detail + "\\n\\nThe launcher has been kept open. Open Diagnostics and share the report if the problem continues.")
                 .setPositiveButton("Run diagnostics", (dialog, which) ->
                         startActivity(new Intent(this, DiagnosticsActivity.class)))
                 .setNegativeButton("OK", null)
